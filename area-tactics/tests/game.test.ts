@@ -1629,6 +1629,129 @@ describe("GameProcessor forecasting", () => {
   });
 });
 
+describe("GameProcessor Split Damage across destroyed targets (start-of-turn)", () => {
+  // Helper that builds a two-player game with explicit unit lists.
+  function makeGame(
+    p1Units: Unit[],
+    p2Units: Unit[],
+    {
+      support = false,
+      flanking = false,
+    }: { support?: boolean; flanking?: boolean } = {}
+  ): { game: Game; units1: Map<UnitId, Unit>; units2: Map<UnitId, Unit> } {
+    const grid = HexGrid.rect(16, 4);
+    const units1 = new Map<UnitId, Unit>(p1Units.map((u) => [u.id, u]));
+    const units2 = new Map<UnitId, Unit>(p2Units.map((u) => [u.id, u]));
+    const players = new Map([
+      [1, { id: 1, type: PlayerType.Human, units: units1 }],
+      [2, { id: 2, type: PlayerType.Human, units: units2 }],
+    ]);
+    const game: Game = {
+      map: { grid, tiles: new Map(), bases: new Map() },
+      players,
+      currentPlayerId: 1,
+      turn: 1,
+      nextUnitId: 10,
+    };
+    return { game, units1, units2 };
+  }
+
+  function createSplitTestUnitTypes(): Map<string, UnitType> {
+    const types = createTestUnitTypes();
+    types.set("mortar", {
+      id: "mortar",
+      effectType: EffectType.Indirect,
+      power: 10,
+      aoiMin: 3,
+      aoiMax: 5,
+      maxEnergy: 4,
+      maxCondition: 5,
+      movement: 2,
+      cost: 2,
+    });
+    types.set("tank", {
+      id: "tank",
+      effectType: EffectType.Direct,
+      power: 8,
+      aoiMin: 0,
+      aoiMax: 3,
+      maxEnergy: 10,
+      maxCondition: 15,
+      movement: 5,
+      cost: 3,
+    });
+    return types;
+  }
+
+  it("still applies split damage twice when one target is destroyed mid-attack", () => {
+    // P1: two mortals at (0,0) [id 1] and (4,0) [id 3], distance 4, both with AoI 3-5.
+    // P2: a tank at (1,2) [id 2] and an infantry at (0,3) [id 5].
+    // Both targets are within 3-5 hexes of both mortals.
+    // Tank: full energy (10) and condition 15. Infanary: energy 0, condition 1.
+    // Correct behaviour: the tank takes split damage (power/2) from BOTH mortals,
+    // because split damage is evaluated against the initial target list so the
+    // destroyer infantry never removes the split penalty from the second mortar.
+    // That is 5 + 5 = 10 damage to the tank. The infantry itself is also destroyed
+    // (receives 5 to its condition, well over its 1), without affecting the tank.
+    const tank = {
+      id: createUnitId(2),
+      position: createPosition(1, 2),
+      typeId: "tank",
+      playerId: 2,
+      energy: 10,
+      condition: 15,
+    };
+    const infantry = {
+      id: createUnitId(5),
+      position: createPosition(0, 3),
+      typeId: "infantry",
+      playerId: 2,
+      energy: 0,
+      condition: 1,
+    };
+    const { game, units1, units2 } = makeGame(
+      [
+        {
+          id: createUnitId(1),
+          position: createPosition(0, 0),
+          typeId: "mortar",
+          playerId: 1,
+          energy: 4,
+          condition: 5,
+        },
+        {
+          id: createUnitId(3),
+          position: createPosition(4, 0),
+          typeId: "mortar",
+          playerId: 1,
+          energy: 4,
+          condition: 5,
+        },
+      ],
+      [tank, infantry]
+    );
+    const processor = new GameProcessor(game, createSplitTestUnitTypes());
+    const emitted: any[] = [];
+
+    processor.handle({ type: "EndTurn" }, (e) => emitted.push(e)); // → P2's turn; wait — need mortals to fire
+
+    // P1 mortals fire on P1's turn; drive state to P1's next turn-start attack.
+    processor.handle({ type: "EndTurn" }, (e) => emitted.push(e));
+
+    expect(units2.get(createUnitId(2))!.energy).toBe(0);
+    expect(units2.get(createUnitId(2))!.condition).toBe(10);
+    // Tank remains alive (condition 10 > 0), took exactly 10 damage total with a surviving infantry.
+    expect(units2.has(createUnitId(2))).toBe(true);
+    // Infantry is destroyed by the combined mortar damage.
+    expect(units2.has(createUnitId(5))).toBe(false);
+    // Both mortals dealt split damage (5) to the tank.
+    const tankDamages = emitted
+      .filter((e) => e.type === "UnitDamaged" && e.unit.unitId === createUnitId(2))
+      .filter((e) => e.damageType === DamageType.Split);
+    expect(tankDamages.length).toBe(2);
+  });
+});
+
 describe("GameProcessor Claiming", () => {
   // Helper: build a minimal game with bases and a few units.
   // Grid: 10x1 row. P1 base at (0,0), P2 base at (9,0).
