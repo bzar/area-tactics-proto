@@ -1739,8 +1739,8 @@ describe("GameProcessor Split Damage across destroyed targets (start-of-turn)", 
     processor.handle({ type: "EndTurn" }, (e) => emitted.push(e));
 
     expect(units2.get(createUnitId(2))!.energy).toBe(0);
-    expect(units2.get(createUnitId(2))!.condition).toBe(10);
-    // Tank remains alive (condition 10 > 0), took exactly 10 damage total with a surviving infantry.
+    expect(units2.get(createUnitId(2))!.condition).toBe(15);
+    // Tank remains alive (condition 15 > 0), took exactly 10 damage total with a surviving infantry.
     expect(units2.has(createUnitId(2))).toBe(true);
     // Infantry is destroyed by the combined mortar damage.
     expect(units2.has(createUnitId(5))).toBe(false);

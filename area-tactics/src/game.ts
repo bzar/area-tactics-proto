@@ -479,6 +479,10 @@ export class GameProcessor {
     const activePlayer = this.game.players.get(activePlayerId);
     if (!activePlayer) return;
 
+    // Snapshot each attacker's target list against the pre-destruction state so a
+    // shared target that dies mid-attack does not remove the split penalty from
+    // an attacker that has not fired yet.
+    const perAttacker = new Map<UnitId, { targets: Unit[]; isMulti: boolean }>();
     activePlayer.units.forEach((attacker) => {
       const unitType = this.unitTypes.get(attacker.typeId);
       if (!unitType || unitType.power === 0) return;
@@ -494,9 +498,12 @@ export class GameProcessor {
       });
 
       if (targets.length === 0) return;
+      perAttacker.set(attacker.id, { targets, isMulti: targets.length > 1 });
+    });
 
-      const isMulti = targets.length > 1;
-
+    perAttacker.forEach(({ targets, isMulti }, attackerId) => {
+      const attacker = activePlayer.units.get(attackerId)!;
+      const unitType = this.unitTypes.get(attacker.typeId)!;
       targets.forEach((target) => {
         const flanking = this.features.flanking && this.isFlanking(attacker, target);
         const damageType =
@@ -547,6 +554,13 @@ export class GameProcessor {
 
     const forecasts: AttackForecast[] = [];
 
+    // Snapshot each attacker's target list against the pre-destruction state so a
+    // shared target that dies during the preview does not remove the split penalty
+    // from an attacker that has not been evaluated yet.
+    const perAttackerTargets = new Map<
+      UnitId,
+      { targets: Unit[]; isMulti: boolean }
+    >();
     activePlayer.units.forEach((attacker) => {
       if (attacker.underConstruction) return;
 
@@ -564,8 +578,12 @@ export class GameProcessor {
       });
 
       if (targets.length === 0) return;
+      perAttackerTargets.set(attacker.id, { targets, isMulti: targets.length > 1 });
+    });
 
-      const isMulti = targets.length > 1;
+    perAttackerTargets.forEach(({ targets, isMulti }, attackerId) => {
+      const attacker = activePlayer.units.get(attackerId)!;
+      const unitType = this.unitTypes.get(attacker.typeId)!;
       targets.forEach((target) => {
         const flanking = this.features.flanking && this.isFlanking(attacker, target);
         const damageType =
