@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # ── Stage 1: build the Vite client ───────────────────────────────────────────
-FROM node:20-alpine AS client
+FROM node:26-alpine AS client
 WORKDIR /app
 
 COPY package*.json ./
@@ -12,6 +12,8 @@ COPY public/ ./public/
 COPY scripts/ ./scripts/
 COPY MANUAL.md index.html editor.html vite.config.ts ./
 
+RUN apk add --no-cache python3 make g++
+
 RUN npm ci
 # VITE_SERVER_URL is intentionally left unset here — the server injects the
 # real URL at runtime via its /config.js route (SERVER_URL env var).
@@ -19,7 +21,7 @@ RUN npm run build
 
 
 # ── Stage 2: runtime ─────────────────────────────────────────────────────────
-FROM node:20-alpine
+FROM node:26-alpine
 WORKDIR /app
 
 # Build tools needed for native addons (better-sqlite3)

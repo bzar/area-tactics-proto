@@ -10,7 +10,7 @@
     "area-tactics": "*",
     "express": "^4.21.2",
     "ws": "^8.18.0",
-    "better-sqlite3": "^11.9.1",
+    "better-sqlite3": "^13.2.0",
     "bcryptjs": "^2.4.3",
     "jsonwebtoken": "^9.0.2",
     "uuid": "^11.1.0",
